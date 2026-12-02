@@ -42,9 +42,12 @@ jobs:
           unzip -q /tmp/gradle.zip -d /tmp/gradle
           echo "/tmp/gradle/gradle-9.3.1/bin" >> "$GITHUB_PATH"
 
-      - name: Prepare build files and keystore
+      - name: Prepare build files and release keystore
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+          SECRET_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          SECRET_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           [ -f .env.example ] || touch .env.example
           if [ ! -f app/google-services.json ] && [ -n "$GOOGLE_SERVICES_JSON" ]; then
@@ -54,20 +57,32 @@ jobs:
               printf '%s' "$GOOGLE_SERVICES_JSON" | tr -d '\r\n ' | base64 -d > app/google-services.json || true
             fi
           fi
-          if [ ! -f debug.keystore ]; then
-            if [ -f debug.keystore.base64 ]; then
-              if ! tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore; then
-                rm -f debug.keystore
-              fi
-            fi
+          KEYSTORE_FILE="/tmp/kontinue-release.jks"
+          rm -f "$KEYSTORE_FILE"
+          if [ -n "$UPLOAD_KEYSTORE_BASE64" ] && [ -n "$SECRET_STORE_PASSWORD" ] && [ -n "$SECRET_KEY_PASSWORD" ]; then
+            printf '%s' "$UPLOAD_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$KEYSTORE_FILE"
+            STORE_PW="$SECRET_STORE_PASSWORD"
+            KEY_PW="$SECRET_KEY_PASSWORD"
+          else
+            STORE_PW="kontinue-release-key"
+            KEY_PW="kontinue-release-key"
+            keytool -genkey -v \
+              -keystore "$KEYSTORE_FILE" \
+              -storepass "$STORE_PW" \
+              -alias upload \
+              -keypass "$KEY_PW" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Kontinue,OU=Mobile,O=Kontinue,C=BD"
           fi
-          if [ ! -s debug.keystore ]; then
-            keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-          fi
+          echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
+          echo "STORE_PASSWORD=$STORE_PW" >> "$GITHUB_ENV"
+          echo "KEY_PASSWORD=$KEY_PW" >> "$GITHUB_ENV"
 
-      - name: Build Debug APK
+      - name: Build Release APK
         run: |
-          gradle :app:assembleDebug \
+          gradle :app:assembleRelease \
             --no-daemon \
             --no-configuration-cache \
             --max-workers=2 \
@@ -75,9 +90,9 @@ jobs:
             --stacktrace \
             -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8"
 
-      - name: Upload APK artifact
+      - name: Upload Release APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Kontinue-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: Kontinue-Release-APK
+          path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
