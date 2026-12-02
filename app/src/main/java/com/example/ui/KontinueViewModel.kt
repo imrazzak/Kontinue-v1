@@ -59,13 +59,14 @@ sealed interface ChatSessionState {
 
 class KontinueViewModel(
     private val localStore: LocalKontinueStore,
-    private val kontinueRepo: KontinueRepository,
-    private val chatRepo: StrangerChatRepository,
+    private val kontinueRepo: KontinueRepository?,
+    private val chatRepo: StrangerChatRepository?,
     val currentUserId: String?,
     val userEmail: String? = null
 ) : ViewModel() {
 
-    val isAdmin: Boolean = currentUserId != null && KontinueCatalog.isAdminEmail(userEmail)
+    val isAdmin: Boolean =
+        currentUserId != null && kontinueRepo != null && KontinueCatalog.isAdminEmail(userEmail)
 
     private companion object {
         const val TAG = "KontinueVM"
@@ -77,99 +78,114 @@ class KontinueViewModel(
             .filterIsInstance<FirebaseFirestoreException>()
             .firstOrNull()
 
-    val userState: StateFlow<UiState<UserStateDoc>> = if (currentUserId == null) {
-        localStore.userState
-            .map<UserStateDoc, UiState<UserStateDoc>> { UiState.Success(it) }
-            .stateIn(
-                viewModelScope,
-                SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-                UiState.Success(localStore.userState.value)
-            )
-    } else {
-        kontinueRepo.observeUserState(currentUserId)
-            .map<UserStateDoc?, UiState<UserStateDoc>> { doc ->
-                UiState.Success(doc ?: UserStateDoc(userId = currentUserId))
-            }
-            .catch { error ->
-                val fsError = extractFirestoreError(error)
-                if (fsError == null && error is CancellationException) throw error
-                val root = fsError ?: error
-                Log.w(TAG, "Error observing user state", root)
-                emit(UiState.Error(root.message ?: "Failed to load user state"))
-            }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
+    val userState: StateFlow<UiState<UserStateDoc>> = run {
+        val repo = kontinueRepo
+        if (currentUserId == null || repo == null) {
+            localStore.userState
+                .map<UserStateDoc, UiState<UserStateDoc>> { UiState.Success(it) }
+                .stateIn(
+                    viewModelScope,
+                    SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+                    UiState.Success(localStore.userState.value)
+                )
+        } else {
+            repo.observeUserState(currentUserId)
+                .map<UserStateDoc?, UiState<UserStateDoc>> { doc ->
+                    UiState.Success(doc ?: UserStateDoc(userId = currentUserId))
+                }
+                .catch { error ->
+                    val fsError = extractFirestoreError(error)
+                    if (fsError == null && error is CancellationException) throw error
+                    val root = fsError ?: error
+                    Log.w(TAG, "Error observing user state", root)
+                    emit(UiState.Error(root.message ?: "Failed to load user state"))
+                }
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
+        }
     }
 
-    val sessionsState: StateFlow<UiState<List<StreakSessionDoc>>> = if (currentUserId == null) {
-        localStore.sessions
-            .map<List<StreakSessionDoc>, UiState<List<StreakSessionDoc>>> { UiState.Success(it) }
-            .stateIn(
-                viewModelScope,
-                SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-                UiState.Success(localStore.sessions.value)
-            )
-    } else {
-        kontinueRepo.observeSessions(currentUserId)
-            .map<List<StreakSessionDoc>, UiState<List<StreakSessionDoc>>> { UiState.Success(it) }
-            .catch { error ->
-                val fsError = extractFirestoreError(error)
-                if (fsError == null && error is CancellationException) throw error
-                val root = fsError ?: error
-                Log.w(TAG, "Error observing sessions", root)
-                emit(UiState.Error(root.message ?: "Failed to load history"))
-            }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
+    val sessionsState: StateFlow<UiState<List<StreakSessionDoc>>> = run {
+        val repo = kontinueRepo
+        if (currentUserId == null || repo == null) {
+            localStore.sessions
+                .map<List<StreakSessionDoc>, UiState<List<StreakSessionDoc>>> { UiState.Success(it) }
+                .stateIn(
+                    viewModelScope,
+                    SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+                    UiState.Success(localStore.sessions.value)
+                )
+        } else {
+            repo.observeSessions(currentUserId)
+                .map<List<StreakSessionDoc>, UiState<List<StreakSessionDoc>>> { UiState.Success(it) }
+                .catch { error ->
+                    val fsError = extractFirestoreError(error)
+                    if (fsError == null && error is CancellationException) throw error
+                    val root = fsError ?: error
+                    Log.w(TAG, "Error observing sessions", root)
+                    emit(UiState.Error(root.message ?: "Failed to load history"))
+                }
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
+        }
     }
 
-    val claimsState: StateFlow<UiState<List<RewardClaimDoc>>> = if (currentUserId == null) {
-        localStore.claims
-            .map<List<RewardClaimDoc>, UiState<List<RewardClaimDoc>>> { UiState.Success(it) }
-            .stateIn(
-                viewModelScope,
-                SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-                UiState.Success(localStore.claims.value)
-            )
-    } else {
-        kontinueRepo.observeClaims(currentUserId)
-            .map<List<RewardClaimDoc>, UiState<List<RewardClaimDoc>>> { UiState.Success(it) }
-            .catch { error ->
-                val fsError = extractFirestoreError(error)
-                if (fsError == null && error is CancellationException) throw error
-                val root = fsError ?: error
-                Log.w(TAG, "Error observing claims", root)
-                emit(UiState.Error(root.message ?: "Failed to load reward requests"))
-            }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
+    val claimsState: StateFlow<UiState<List<RewardClaimDoc>>> = run {
+        val repo = kontinueRepo
+        if (currentUserId == null || repo == null) {
+            localStore.claims
+                .map<List<RewardClaimDoc>, UiState<List<RewardClaimDoc>>> { UiState.Success(it) }
+                .stateIn(
+                    viewModelScope,
+                    SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+                    UiState.Success(localStore.claims.value)
+                )
+        } else {
+            repo.observeClaims(currentUserId)
+                .map<List<RewardClaimDoc>, UiState<List<RewardClaimDoc>>> { UiState.Success(it) }
+                .catch { error ->
+                    val fsError = extractFirestoreError(error)
+                    if (fsError == null && error is CancellationException) throw error
+                    val root = fsError ?: error
+                    Log.w(TAG, "Error observing claims", root)
+                    emit(UiState.Error(root.message ?: "Failed to load reward requests"))
+                }
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
+        }
     }
 
-    val adminClaimsState: StateFlow<UiState<List<AdminClaimItem>>> = if (!isAdmin) {
-        MutableStateFlow(UiState.Success(emptyList()))
-    } else {
-        kontinueRepo.observeAllClaimsAdmin()
-            .map<List<AdminClaimItem>, UiState<List<AdminClaimItem>>> { UiState.Success(it) }
-            .catch { error ->
-                val fsError = extractFirestoreError(error)
-                if (fsError == null && error is CancellationException) throw error
-                val root = fsError ?: error
-                Log.w(TAG, "Error observing admin claims", root)
-                emit(UiState.Error(root.message ?: "Failed to load payment requests"))
-            }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
+    val adminClaimsState: StateFlow<UiState<List<AdminClaimItem>>> = run {
+        val repo = kontinueRepo
+        if (!isAdmin || repo == null) {
+            MutableStateFlow(UiState.Success(emptyList()))
+        } else {
+            repo.observeAllClaimsAdmin()
+                .map<List<AdminClaimItem>, UiState<List<AdminClaimItem>>> { UiState.Success(it) }
+                .catch { error ->
+                    val fsError = extractFirestoreError(error)
+                    if (fsError == null && error is CancellationException) throw error
+                    val root = fsError ?: error
+                    Log.w(TAG, "Error observing admin claims", root)
+                    emit(UiState.Error(root.message ?: "Failed to load payment requests"))
+                }
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
+        }
     }
 
-    val adminUsersState: StateFlow<UiState<List<UserStateDoc>>> = if (!isAdmin) {
-        MutableStateFlow(UiState.Success(emptyList()))
-    } else {
-        kontinueRepo.observeAllUsersAdmin()
-            .map<List<UserStateDoc>, UiState<List<UserStateDoc>>> { UiState.Success(it) }
-            .catch { error ->
-                val fsError = extractFirestoreError(error)
-                if (fsError == null && error is CancellationException) throw error
-                val root = fsError ?: error
-                Log.w(TAG, "Error observing admin users", root)
-                emit(UiState.Error(root.message ?: "Failed to load users"))
-            }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
+    val adminUsersState: StateFlow<UiState<List<UserStateDoc>>> = run {
+        val repo = kontinueRepo
+        if (!isAdmin || repo == null) {
+            MutableStateFlow(UiState.Success(emptyList()))
+        } else {
+            repo.observeAllUsersAdmin()
+                .map<List<UserStateDoc>, UiState<List<UserStateDoc>>> { UiState.Success(it) }
+                .catch { error ->
+                    val fsError = extractFirestoreError(error)
+                    if (fsError == null && error is CancellationException) throw error
+                    val root = fsError ?: error
+                    Log.w(TAG, "Error observing admin users", root)
+                    emit(UiState.Error(root.message ?: "Failed to load users"))
+                }
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), UiState.Loading)
+        }
     }
 
     private val _adminSessionsByUser = MutableStateFlow<Map<String, UiState<List<StreakSessionDoc>>>>(emptyMap())
@@ -205,10 +221,11 @@ class KontinueViewModel(
     private var lastAutoVisitDayKeyAttempted = -1L
 
     init {
-        if (currentUserId != null) {
+        val repo = kontinueRepo
+        if (currentUserId != null && repo != null) {
             viewModelScope.launch {
                 if (localStore.hasMeaningfulData()) {
-                    val migrated = kontinueRepo.migrateLocalDataIfEmpty(
+                    val migrated = repo.migrateLocalDataIfEmpty(
                         userId = currentUserId,
                         localState = localStore.userState.value,
                         localSessions = localStore.sessions.value,
@@ -218,7 +235,7 @@ class KontinueViewModel(
                         localStore.clearSyncedLocalHistoryAndStreak()
                     }
                 }
-                kontinueRepo.ensureUserState(currentUserId)
+                repo.ensureUserState(currentUserId)
             }
         }
         viewModelScope.launch {
@@ -256,11 +273,12 @@ class KontinueViewModel(
         if (lastAutoVisitDayKeyAttempted == todayKey) return
         lastAutoVisitDayKeyAttempted = todayKey
 
-        if (currentUserId == null) {
+        val repo = kontinueRepo
+        if (currentUserId == null || repo == null) {
             localStore.recordDailyAppOpen(todayKey)
         } else {
             viewModelScope.launch {
-                kontinueRepo.recordDailyAppOpen(currentUserId, currentDoc, todayKey)
+                repo.recordDailyAppOpen(currentUserId, currentDoc, todayKey)
             }
         }
     }
@@ -275,19 +293,21 @@ class KontinueViewModel(
 
     fun startStreak() {
         lastAutoVisitDayKeyAttempted = KontinueCatalog.currentLocalDayKey(System.currentTimeMillis())
-        if (currentUserId == null) {
+        val repo = kontinueRepo
+        if (currentUserId == null || repo == null) {
             localStore.startStreak()
             return
         }
         viewModelScope.launch {
-            kontinueRepo.startStreak(currentUserId).onFailure {
+            repo.startStreak(currentUserId).onFailure {
                 _actionError.value = it.localizedMessage ?: "Could not start streak."
             }
         }
     }
 
     fun quitStreak(startMillis: Long, reason: String, onDone: () -> Unit) {
-        if (currentUserId == null) {
+        val repo = kontinueRepo
+        if (currentUserId == null || repo == null) {
             localStore.quitStreak(startMillis, reason)
                 .onSuccess {
                     _quoteIndex.value = Random.nextInt(KontinueCatalog.QUOTES.size)
@@ -299,7 +319,7 @@ class KontinueViewModel(
             return
         }
         viewModelScope.launch {
-            kontinueRepo.quitStreak(currentUserId, startMillis, reason)
+            repo.quitStreak(currentUserId, startMillis, reason)
                 .onSuccess {
                     _quoteIndex.value = Random.nextInt(KontinueCatalog.QUOTES.size)
                     onDone()
@@ -311,61 +331,66 @@ class KontinueViewModel(
     }
 
     fun deleteSession(sessionId: String) {
-        if (currentUserId == null) {
+        val repo = kontinueRepo
+        if (currentUserId == null || repo == null) {
             localStore.deleteSession(sessionId)
             return
         }
         viewModelScope.launch {
-            kontinueRepo.deleteSession(currentUserId, sessionId).onFailure {
+            repo.deleteSession(currentUserId, sessionId).onFailure {
                 _actionError.value = it.localizedMessage ?: "Could not delete session."
             }
         }
     }
 
     fun clearHistory(onDone: () -> Unit) {
-        if (currentUserId == null) {
+        val repo = kontinueRepo
+        if (currentUserId == null || repo == null) {
             localStore.clearHistory()
             onDone()
             return
         }
         viewModelScope.launch {
-            kontinueRepo.clearHistory(currentUserId)
+            repo.clearHistory(currentUserId)
                 .onSuccess { onDone() }
                 .onFailure { _actionError.value = it.localizedMessage ?: "Could not clear history." }
         }
     }
 
     fun setThemeMode(mode: ThemeMode) {
-        if (currentUserId == null) {
+        val repo = kontinueRepo
+        if (currentUserId == null || repo == null) {
             localStore.setThemeMode(mode)
             return
         }
         viewModelScope.launch {
-            kontinueRepo.setThemeMode(currentUserId, mode).onFailure {
+            repo.setThemeMode(currentUserId, mode).onFailure {
                 _actionError.value = it.localizedMessage ?: "Could not update theme."
             }
         }
     }
 
     fun setProtectEnabled(enabled: Boolean) {
-        if (currentUserId == null) {
+        val repo = kontinueRepo
+        if (currentUserId == null || repo == null) {
             localStore.setProtectEnabled(enabled)
             return
         }
         viewModelScope.launch {
-            kontinueRepo.setProtectEnabled(currentUserId, enabled).onFailure {
+            repo.setProtectEnabled(currentUserId, enabled).onFailure {
                 _actionError.value = it.localizedMessage ?: "Could not update protection mode."
             }
         }
     }
 
     fun toggleProtectStep(index: Int, currentSteps: List<Boolean>) {
-        if (currentUserId == null) {
+        val repo = kontinueRepo
+        if (currentUserId == null || repo == null) {
             localStore.toggleProtectStep(index)
             return
         }
         viewModelScope.launch {
-            kontinueRepo.toggleProtectStep(currentUserId, index, currentSteps).onFailure {
+            repo.toggleProtectStep(currentUserId, index, currentSteps).onFailure {
                 _actionError.value = it.localizedMessage ?: "Could not update checklist."
             }
         }
@@ -379,14 +404,15 @@ class KontinueViewModel(
         onSuccess: () -> Unit,
         onError: (String) -> Unit
     ) {
-        if (currentUserId == null) {
+        val repo = kontinueRepo
+        if (currentUserId == null || repo == null) {
             localStore.submitRewardClaim(kind, method, fullName, mobileNumber)
                 .onSuccess { onSuccess() }
                 .onFailure { onError(it.localizedMessage ?: "Could not submit reward request.") }
             return
         }
         viewModelScope.launch {
-            kontinueRepo.submitRewardClaim(currentUserId, kind, method, fullName, mobileNumber)
+            repo.submitRewardClaim(currentUserId, kind, method, fullName, mobileNumber)
                 .onSuccess { onSuccess() }
                 .onFailure { onError(it.localizedMessage ?: "Could not submit reward request.") }
         }
@@ -397,9 +423,10 @@ class KontinueViewModel(
         claimId: String,
         newStatus: String
     ) {
-        if (!isAdmin) return
+        val repo = kontinueRepo
+        if (!isAdmin || repo == null) return
         viewModelScope.launch {
-            kontinueRepo.updateClaimStatusAdmin(ownerUserId, claimId, newStatus)
+            repo.updateClaimStatusAdmin(ownerUserId, claimId, newStatus)
                 .onFailure {
                     _actionError.value = it.localizedMessage ?: "Could not update payment status."
                 }
@@ -407,12 +434,13 @@ class KontinueViewModel(
     }
 
     fun loadUserSessionsForAdmin(targetUserId: String) {
-        if (!isAdmin || targetUserId.isBlank()) return
+        val repo = kontinueRepo
+        if (!isAdmin || repo == null || targetUserId.isBlank()) return
         val existing = _adminSessionsByUser.value[targetUserId]
         if (existing is UiState.Loading) return
         _adminSessionsByUser.value = _adminSessionsByUser.value + (targetUserId to UiState.Loading)
         viewModelScope.launch {
-            kontinueRepo.getUserSessionsAdmin(targetUserId)
+            repo.getUserSessionsAdmin(targetUserId)
                 .onSuccess { list ->
                     _adminSessionsByUser.value = _adminSessionsByUser.value + (targetUserId to UiState.Success(list))
                 }
@@ -435,7 +463,9 @@ class KontinueViewModel(
         cancelChatJobs()
         _chatMessages.value = emptyList()
 
-        if (currentUserId == null) {
+        val kRepo = kontinueRepo
+        val cRepo = chatRepo
+        if (currentUserId == null || kRepo == null || cRepo == null) {
             localStore.saveChatProfile(name, parsedAge, gender)
             _chatState.value = ChatSessionState.Searching(showPracticeOption = true)
             practiceTimerJob = viewModelScope.launch {
@@ -447,8 +477,8 @@ class KontinueViewModel(
 
         _chatState.value = ChatSessionState.Searching(showPracticeOption = false)
         viewModelScope.launch {
-            kontinueRepo.saveChatProfile(currentUserId, name, parsedAge, gender)
-            val result = chatRepo.findOrJoinQueue(currentUserId, name, parsedAge, gender)
+            kRepo.saveChatProfile(currentUserId, name, parsedAge, gender)
+            val result = cRepo.findOrJoinQueue(currentUserId, name, parsedAge, gender)
             result.onSuccess { outcome ->
                 when (outcome) {
                     is QueueJoinOutcome.Matched -> {
@@ -479,9 +509,10 @@ class KontinueViewModel(
     }
 
     private fun observeQueueForMatch(uid: String) {
+        val cRepo = chatRepo ?: return
         queueObserveJob?.cancel()
         queueObserveJob = viewModelScope.launch {
-            chatRepo.observeOwnQueue(uid)
+            cRepo.observeOwnQueue(uid)
                 .catch { error ->
                     val fsError = extractFirestoreError(error)
                     if (fsError == null && error is CancellationException) throw error
@@ -532,9 +563,10 @@ class KontinueViewModel(
         )
         _chatMessages.value = listOf(systemIntro)
 
+        val cRepo = chatRepo ?: return
         roomObserveJob?.cancel()
         roomObserveJob = viewModelScope.launch {
-            chatRepo.observeRoom(roomId, uid)
+            cRepo.observeRoom(roomId, uid)
                 .catch { error ->
                     val fsError = extractFirestoreError(error)
                     if (fsError == null && error is CancellationException) throw error
@@ -561,7 +593,7 @@ class KontinueViewModel(
 
         messagesObserveJob?.cancel()
         messagesObserveJob = viewModelScope.launch {
-            chatRepo.observeMessages(roomId, uid)
+            cRepo.observeMessages(roomId, uid)
                 .catch { error ->
                     val fsError = extractFirestoreError(error)
                     if (fsError == null && error is CancellationException) throw error
@@ -597,9 +629,10 @@ class KontinueViewModel(
 
     fun startPracticeChat() {
         val uid = currentUserId
-        if (uid != null) {
+        val cRepo = chatRepo
+        if (uid != null && cRepo != null) {
             viewModelScope.launch {
-                chatRepo.leaveQueue(uid)
+                cRepo.leaveQueue(uid)
             }
         }
         cancelChatJobs()
@@ -647,9 +680,10 @@ class KontinueViewModel(
                 }
             }
         } else if (room.roomId != null && room.memberUids.size == 2) {
+            val cRepo = chatRepo ?: return
             val seq = clientSeqCounter++
             viewModelScope.launch {
-                chatRepo.sendMessage(room.roomId, room.memberUids, text, seq).onFailure {
+                cRepo.sendMessage(room.roomId, room.memberUids, text, seq).onFailure {
                     _chatMessages.value = _chatMessages.value + DisplayChatMessage(
                         id = "err_${System.currentTimeMillis()}",
                         text = "Message failed to send.",
@@ -663,13 +697,14 @@ class KontinueViewModel(
     fun leaveChatToIdle() {
         val current = _chatState.value
         val uid = currentUserId
+        val cRepo = chatRepo
         cancelChatJobs()
-        if (uid != null) {
+        if (uid != null && cRepo != null) {
             viewModelScope.launch {
                 if (current is ChatSessionState.Searching) {
-                    chatRepo.leaveQueue(uid)
+                    cRepo.leaveQueue(uid)
                 } else if (current is ChatSessionState.Room && !current.isDemo && current.roomId != null && current.connected) {
-                    chatRepo.endRoom(current.roomId)
+                    cRepo.endRoom(current.roomId)
                 }
             }
         }
@@ -680,11 +715,12 @@ class KontinueViewModel(
     fun nextStranger(name: String, ageText: String, gender: String) {
         val current = _chatState.value
         val uid = currentUserId
+        val cRepo = chatRepo
         cancelChatJobs()
-        if (uid != null) {
+        if (uid != null && cRepo != null) {
             viewModelScope.launch {
                 if (current is ChatSessionState.Room && !current.isDemo && current.roomId != null && current.connected) {
-                    chatRepo.endRoom(current.roomId)
+                    cRepo.endRoom(current.roomId)
                 }
             }
         }

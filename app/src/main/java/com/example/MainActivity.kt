@@ -84,9 +84,12 @@ import com.example.ui.screens.RewardsScreen
 import com.example.ui.theme.KontinueTheme
 import com.example.ui.theme.LocalKontinueColors
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -109,16 +112,26 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun AppContent(auth: FirebaseAuth = Firebase.auth) {
-    val currentUser by auth.authStateFlow()
-        .collectAsStateWithLifecycle(initialValue = auth.currentUser)
-
+fun AppContent(auth: FirebaseAuth? = null) {
     val context = LocalContext.current
+    val resolvedAuth = remember(auth, context) {
+        auth ?: if (FirebaseApp.getApps(context).isNotEmpty()) {
+            runCatching { Firebase.auth }.getOrNull()
+        } else {
+            null
+        }
+    }
+    val authFlow = remember(resolvedAuth) {
+        resolvedAuth?.authStateFlow() ?: flowOf<FirebaseUser?>(null)
+    }
+    val currentUser by authFlow
+        .collectAsStateWithLifecycle(initialValue = resolvedAuth?.currentUser)
+
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
-    LaunchedEffect(Unit) {
-        if (auth.currentUser == null) {
+    LaunchedEffect(resolvedAuth) {
+        if (resolvedAuth != null && resolvedAuth.currentUser == null) {
             attemptAutoSignIn(
                 context = context,
                 credentialManager = credentialManager,
@@ -129,7 +142,7 @@ fun AppContent(auth: FirebaseAuth = Firebase.auth) {
         }
     }
 
-    val user = currentUser
+    val user = if (resolvedAuth != null) currentUser else null
     key(user?.uid ?: LocalKontinueStore.GUEST_USER_ID) {
         KontinueApp(
             currentUserId = user?.uid,
@@ -152,12 +165,30 @@ private fun KontinueApp(
                 val app = checkNotNull(this[APPLICATION_KEY]) {
                     "APPLICATION_KEY missing from CreationExtras"
                 }
-                val databaseId = app.getString(R.string.firestore_database_id)
-                val db = FirebaseFirestore.getInstance(databaseId)
+                val firebaseReady = FirebaseApp.getApps(app).isNotEmpty()
+                val db = if (firebaseReady) {
+                    val databaseId = app.getString(R.string.firestore_database_id)
+                    runCatching { FirebaseFirestore.getInstance(databaseId) }.getOrNull()
+                } else {
+                    null
+                }
+                val resolvedAuth = if (firebaseReady) {
+                    runCatching { Firebase.auth }.getOrNull()
+                } else {
+                    null
+                }
                 KontinueViewModel(
                     localStore = LocalKontinueStore(app),
-                    kontinueRepo = KontinueRepository(db),
-                    chatRepo = StrangerChatRepository(db),
+                    kontinueRepo = if (db != null && resolvedAuth != null) {
+                        KontinueRepository(db, resolvedAuth)
+                    } else {
+                        null
+                    },
+                    chatRepo = if (db != null && resolvedAuth != null) {
+                        StrangerChatRepository(db, resolvedAuth)
+                    } else {
+                        null
+                    },
                     currentUserId = currentUserId,
                     userEmail = userEmail
                 )
