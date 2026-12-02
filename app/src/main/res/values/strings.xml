@@ -1,0 +1,26 @@
+<resources>
+    <string name="app_name">Kontinue</string>
+    <string name="sign_in_google">Sign in with Google</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_chat">Chat</string>
+    <string name="nav_rewards">Rewards</string>
+    <string name="nav_history">History</string>
+    <string name="action_start">Start</string>
+    <string name="action_stop">Stop</string>
+    <string name="action_back">Back to home</string>
+    <string name="action_open_menu">Open menu</string>
+    <string name="action_close_menu">Close menu</string>
+    <string name="menu_levels">Levels</string>
+    <string name="menu_rewards">Rewards</string>
+    <string name="menu_chat">Chat</string>
+    <string name="menu_protect">Content protection</string>
+    <string name="menu_admin">Admin panel</string>
+    <string name="menu_appearance">Appearance</string>
+    <string name="menu_theme_light">Light mode</string>
+    <string name="menu_theme_dark">Dark mode</string>
+    <string name="menu_theme_system">System default</string>
+    <string name="menu_clear_history">Clear history</string>
+    <string name="menu_sign_out">Sign out</string>
+    <string name="dns_cloudflare">family.cloudflare-dns.com</string>
+    <string name="dns_cleanbrowsing">adult-filter-dns.cleanbrowsing.org</string>
+</resources>

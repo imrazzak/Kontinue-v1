@@ -1,0 +1,164 @@
+{
+  "entities": {
+    "UserState": {
+      "title": "UserState",
+      "description": "User streak state, daily check-in progress, protection progress, appearance theme, and anonymous chat profile.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated user UID" },
+        "userEmail": { "type": "string", "description": "Optional authenticated user Gmail address for admin visibility" },
+        "activeStartMillis": { "type": "integer", "description": "Epoch ms when current streak started, or 0 if idle" },
+        "lastCheckInMillis": { "type": "integer", "description": "Epoch ms of last daily check-in" },
+        "lastCheckInDayKey": { "type": "integer", "description": "Local epoch day of last daily check-in, or 0" },
+        "rewardDays": { "type": "integer", "description": "Consecutive daily check-in progress days toward rewards" },
+        "checkInMissed": { "type": "boolean", "description": "Whether a daily check-in was missed and progress reset" },
+        "themeMode": { "type": "string", "enum": ["system", "light", "dark"] },
+        "protectEnabled": { "type": "boolean", "description": "Whether Content Protection mode is toggled on" },
+        "protectSteps": { "type": "array", "description": "3-element completion state for Content Protection steps" },
+        "chatName": { "type": "string", "description": "Optional anonymous display name (max 20 chars)" },
+        "chatAge": { "type": "integer", "description": "Optional age (0 if omitted, or 18-99)" },
+        "chatGender": { "type": "string", "enum": ["", "m", "f"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on create" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update" }
+      },
+      "required": [
+        "userId",
+        "activeStartMillis",
+        "lastCheckInMillis",
+        "lastCheckInDayKey",
+        "rewardDays",
+        "checkInMissed",
+        "themeMode",
+        "protectEnabled",
+        "protectSteps",
+        "chatName",
+        "chatAge",
+        "chatGender",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StreakSession": {
+      "title": "StreakSession",
+      "description": "Completed streak session recorded when the user ends an active streak with a reason.",
+      "type": "object",
+      "properties": {
+        "startMillis": { "type": "integer", "description": "Epoch ms when streak started" },
+        "endMillis": { "type": "integer", "description": "Epoch ms when streak ended" },
+        "reason": { "type": "string", "description": "User-entered quit reason (3-200 chars)" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on create" }
+      },
+      "required": ["startMillis", "endMillis", "reason", "createdAt"]
+    },
+    "RewardClaim": {
+      "title": "RewardClaim",
+      "description": "Reward claim request submitted by the user for 30-day cash or 365-day tour.",
+      "type": "object",
+      "properties": {
+        "kind": { "type": "string", "enum": ["cash", "tour"] },
+        "amount": { "type": "integer", "description": "250 for cash, 0 for tour" },
+        "method": { "type": "string", "enum": ["bKash", "Nagad", "Mobile recharge", "Tour"] },
+        "fullName": { "type": "string", "description": "Full name for tour claims (max 60 chars)" },
+        "mobileNumber": { "type": "string", "description": "Bangladeshi mobile number (01XXXXXXXXX)" },
+        "status": { "type": "string", "enum": ["Pending", "Paid", "Rejected"] },
+        "testClaim": { "type": "boolean", "description": "Always false for production claims" },
+        "claimedAtMillis": { "type": "integer", "description": "Epoch ms when claimed" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on create" }
+      },
+      "required": [
+        "kind",
+        "amount",
+        "method",
+        "fullName",
+        "mobileNumber",
+        "status",
+        "testClaim",
+        "claimedAtMillis",
+        "createdAt"
+      ]
+    },
+    "ChatQueueEntry": {
+      "title": "ChatQueueEntry",
+      "description": "Anonymous matchmaking queue entry for stranger chat.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "age": { "type": "integer" },
+        "gender": { "type": "string", "enum": ["", "m", "f"] },
+        "status": { "type": "string", "enum": ["waiting", "matched"] },
+        "roomId": { "type": "string" },
+        "partnerName": { "type": "string" },
+        "partnerAge": { "type": "integer" },
+        "partnerGender": { "type": "string", "enum": ["", "m", "f"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "age",
+        "gender",
+        "status",
+        "roomId",
+        "partnerName",
+        "partnerAge",
+        "partnerGender",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatRoom": {
+      "title": "ChatRoom",
+      "description": "Two-person anonymous chat room.",
+      "type": "object",
+      "properties": {
+        "memberUids": { "type": "array" },
+        "status": { "type": "string", "enum": ["active", "ended"] },
+        "endedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberUids", "status", "endedBy", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Message within an anonymous chat room.",
+      "type": "object",
+      "properties": {
+        "memberUids": { "type": "array" },
+        "senderId": { "type": "string" },
+        "body": { "type": "string" },
+        "clientSeq": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberUids", "senderId", "body", "clientSeq", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserState" },
+      "description": "Per-user streak, settings, and profile state"
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/StreakSession" },
+      "description": "Per-user completed streak session history"
+    },
+    "/users/{userId}/claims/{claimId}": {
+      "schema": { "$ref": "#/entities/RewardClaim" },
+      "description": "Per-user reward claim requests"
+    },
+    "/chat_queue/{queueUserId}": {
+      "schema": { "$ref": "#/entities/ChatQueueEntry" },
+      "description": "Anonymous stranger chat matchmaking queue"
+    },
+    "/chat_rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/ChatRoom" },
+      "description": "Active or ended anonymous stranger chat rooms"
+    },
+    "/chat_rooms/{roomId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Messages inside an anonymous stranger chat room"
+    }
+  }
+}
